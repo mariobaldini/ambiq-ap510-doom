@@ -3,9 +3,11 @@
 Doom (shareware episode) on an Ambiq Apollo510 EVB with the AP510DISP display card. The board boots into Doom's attract loop
 (title screen, then demos 1–3) on the round AMOLED, with live metrics above and below the picture. No input and no sound.
 
-![Doom title screen, screen melt and demo 1 running on the round display](docs/demo.gif)
+<img src="docs/demo.gif" width="480" alt="Doom title screen, screen melt and demo 1 running on the round display">
 
-![Apollo510 EVB with the AP510DISP card showing the Doom title screen](docs/evb-title-screen.jpg)
+<p>
+  <img src="docs/evb-title-screen.jpg" width="57.5%" alt="Apollo510 EVB with the AP510DISP card showing the Doom title screen">
+</p>
 
 ## What you need
 
@@ -73,7 +75,7 @@ doom/          doomgeneric
 ambiq/         Ambiq HAL, CMSIS, NemaGFX (submodules)
 src/           the port: startup, linker script, board, DSI panel, GPU, display, metrics, WAD in MRAM, newlib syscalls
 tools/         Dockerfile, wadprep.py; the toolchain is downloaded here (ignored)
-docs/          photos
+docs/          photos and the demo GIF
 firmware.mk    the build, run inside the container by Makefile
 build/         all output (ignored): doom.elf/.bin/.map, wad.bin, J-Link scripts
 ```
