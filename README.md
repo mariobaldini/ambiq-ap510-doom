@@ -1,5 +1,7 @@
 # Doom on the Apollo510 EVB
 
+**Doom running bare-metal on the Ambiq Apollo510 EVB (Cortex-M55) at 35 FPS, about 25% CPU load**
+
 Doom (shareware episode) on an Ambiq Apollo510 EVB with the AP510DISP display card. The board boots into Doom's attract loop
 (title screen, then demos 1–3) on the round AMOLED, with live metrics above and below the picture. No input and no sound.
 
