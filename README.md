@@ -5,9 +5,9 @@ Doom (shareware episode) on an Ambiq Apollo510 EVB with the AP510DISP display ca
 
 <img src="docs/demo.gif" width="480" alt="Doom title screen, screen melt and demo 1 running on the round display">
 
-<p>
-  <img src="docs/evb-title-screen.jpg" width="57.5%" alt="Apollo510 EVB with the AP510DISP card showing the Doom title screen">
-</p>
+Longer video on YouTube: [Ambiq AP510 running Doom](https://www.youtube.com/watch?v=N9UmPUonLIE)
+
+![Apollo510 EVB with the AP510DISP card showing the Doom title screen](docs/evb-title-screen.jpg)
 
 ## What you need
 
@@ -23,7 +23,7 @@ image downloads SEGGER J-Link and **accepts the SEGGER J-Link license** on your 
 ## Usage
 
 ```
-git clone git@github.com:mariobaldini/ambiq-ap510-doom.git
+git clone https://github.com/mariobaldini/ambiq-ap510-doom.git
 cd ambiq-ap510-doom
 make setup     # once: check docker + udev rule, build the image, build the firmware
 make flash     # build, then program the app and the WAD; the board restarts into Doom
@@ -71,7 +71,7 @@ Measured: the attract loop holds 35 FPS at about 25 % CPU load; `-timedemo demo1
   read-only.
 
 ```
-doom/          doomgeneric
+doom/          doomgeneric, with small patches for this port
 ambiq/         Ambiq HAL, CMSIS, NemaGFX (submodules)
 src/           the port: startup, linker script, board, DSI panel, GPU, display, metrics, WAD in MRAM, newlib syscalls
 tools/         Dockerfile, wadprep.py; the toolchain is downloaded here (ignored)
