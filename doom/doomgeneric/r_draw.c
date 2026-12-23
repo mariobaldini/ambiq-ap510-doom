@@ -129,6 +129,41 @@ void R_DrawColumn (void)
     fracstep = dc_iscale; 
     frac = dc_texturemid + (dc_yl-centery)*fracstep; 
 
+#ifdef DG_FAST_DRAWERS
+    // The same pixels, with the source and the light table in registers (a store through dest could change
+    // dc_source and dc_colormap as far as the compiler knows: it read both again for every pixel), four at a time
+    {
+        byte *restrict to = dest;
+        const byte *source = dc_source;
+        const lighttable_t *colormap = dc_colormap;
+        unsigned int f = frac, step = fracstep; // (the same bits 16-22 as the signed sums)
+
+        ++count;
+        while (count >= 4)
+        {
+            const byte a = source[(f >> FRACBITS) & 127];
+            const byte b = source[((f + step) >> FRACBITS) & 127];
+            const byte c = source[((f + 2 * step) >> FRACBITS) & 127];
+            const byte d = source[((f + 3 * step) >> FRACBITS) & 127];
+
+            to[0] = colormap[a];
+            to[SCREENWIDTH] = colormap[b];
+            to[2 * SCREENWIDTH] = colormap[c];
+            to[3 * SCREENWIDTH] = colormap[d];
+            to += 4 * SCREENWIDTH;
+            f += 4 * step;
+            count -= 4;
+        }
+        while (count--)
+        {
+            *to = colormap[source[(f >> FRACBITS) & 127]];
+            to += SCREENWIDTH;
+            f += step;
+        }
+        return;
+    }
+#endif
+
     // Inner loop that does the actual texture mapping,
     //  e.g. a DDA-lile scaling.
     // This is as fast as it gets.
@@ -621,6 +656,39 @@ void R_DrawSpan (void)
 
     // We do not check for zero spans here?
     count = ds_x2 - ds_x1;
+
+#ifdef DG_FAST_DRAWERS
+    // The same pixels, the source and the light table in registers, four at a time (as R_DrawColumn)
+    {
+        byte *restrict to = dest;
+        const byte *source = ds_source;
+        const lighttable_t *colormap = ds_colormap;
+
+        ++count;
+        while (count >= 4)
+        {
+            const unsigned int p1 = position + step, p2 = position + 2 * step, p3 = position + 3 * step;
+            const byte a = source[((position >> 4) & 0x0fc0) | (position >> 26)];
+            const byte b = source[((p1 >> 4) & 0x0fc0) | (p1 >> 26)];
+            const byte c = source[((p2 >> 4) & 0x0fc0) | (p2 >> 26)];
+            const byte d = source[((p3 >> 4) & 0x0fc0) | (p3 >> 26)];
+
+            to[0] = colormap[a];
+            to[1] = colormap[b];
+            to[2] = colormap[c];
+            to[3] = colormap[d];
+            to += 4;
+            position += 4 * step;
+            count -= 4;
+        }
+        while (count--)
+        {
+            *to++ = colormap[source[((position >> 4) & 0x0fc0) | (position >> 26)]];
+            position += step;
+        }
+        return;
+    }
+#endif
 
     do
     {

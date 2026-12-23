@@ -18,6 +18,7 @@
 //
 
 #include <stdio.h>
+#include <string.h>
 
 #include "deh_main.h"
 #include "i_swap.h"
@@ -690,6 +691,19 @@ void R_InitColormaps (void)
     //  256 byte align tables.
     lump = W_GetNumForName(DEH_String("COLORMAP"));
     colormaps = W_CacheLumpNum(lump, PU_STATIC);
+#ifdef DG_FAST_COLORMAPS
+    // a copy where the drawers read it fastest
+    {
+        static byte fast[DG_FAST_COLORMAPS] __attribute__((aligned(256)));
+
+        if (W_LumpLength(lump) <= sizeof(fast))
+        {
+            memcpy(fast, colormaps, W_LumpLength(lump));
+            W_ReleaseLumpNum(lump);
+            colormaps = fast;
+        }
+    }
+#endif
 }
 
 

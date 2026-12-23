@@ -21,6 +21,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "i_system.h"
 #include "z_zone.h"
@@ -357,6 +358,63 @@ R_MakeSpans
 // R_DrawPlanes
 // At the end of each frame.
 //
+#ifdef DG_FLAT_CACHE
+// Spans cross a flat at any angle, so its bytes are read at random: copies of the latest flats in the fastest
+// memory the platform has left (DG_FLAT_CACHE(&bytes) gives it, once), the least recently used one replaced.
+#define FLAT_SIZE 4096
+#define FLAT_SLOTS 16
+
+void *DG_FLAT_CACHE(unsigned int *bytes);
+
+static byte *flatslot[FLAT_SLOTS];
+static int flatlump[FLAT_SLOTS];
+static unsigned int flatused[FLAT_SLOTS];
+static unsigned int flatclock;
+static int flatslots = -1;
+
+static byte *FastFlat(int lumpnum, byte *flat)
+{
+    int i, oldest = 0;
+
+    if (flatslots < 0)
+    {
+        unsigned int bytes = 0;
+        byte *memory = DG_FLAT_CACHE(&bytes);
+
+        flatslots = 0;
+        while (memory && bytes >= FLAT_SIZE && flatslots < FLAT_SLOTS)
+        {
+            flatslot[flatslots] = memory;
+            flatlump[flatslots] = -1;
+            ++flatslots;
+            memory += FLAT_SIZE;
+            bytes -= FLAT_SIZE;
+        }
+        printf("R_DrawPlanes: %d flats in fast memory\n", flatslots);
+    }
+    if (flatslots == 0 || W_LumpLength(lumpnum) < FLAT_SIZE)
+    {
+        return flat;
+    }
+    for (i = 0; i < flatslots; ++i)
+    {
+        if (flatlump[i] == lumpnum)
+        {
+            flatused[i] = ++flatclock;
+            return flatslot[i];
+        }
+        if (flatused[i] < flatused[oldest])
+        {
+            oldest = i;
+        }
+    }
+    memcpy(flatslot[oldest], flat, FLAT_SIZE);
+    flatlump[oldest] = lumpnum;
+    flatused[oldest] = ++flatclock;
+    return flatslot[oldest];
+}
+#endif
+
 void R_DrawPlanes (void)
 {
     visplane_t*		pl;
@@ -416,6 +474,9 @@ void R_DrawPlanes (void)
 	// regular flat
         lumpnum = firstflat + flattranslation[pl->picnum];
 	ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
+#ifdef DG_FLAT_CACHE
+	ds_source = FastFlat(lumpnum, ds_source);
+#endif
 	
 	planeheight = abs(pl->height-viewz);
 	light = (pl->lightlevel >> LIGHTSEGSHIFT)+extralight;

@@ -287,7 +287,13 @@ void I_InitGraphics (void)
 
 
     /* Allocate screen to draw to */
+#ifdef DG_VIDEO_BUFFER
+	// the platform's, in its fastest memory: every pixel drawn is written here
+	extern byte DG_VIDEO_BUFFER[];
+	I_VideoBuffer = DG_VIDEO_BUFFER;
+#else
 	I_VideoBuffer = (byte*)Z_Malloc (SCREENWIDTH * SCREENHEIGHT, PU_STATIC, NULL);  // For DOOM to draw on
+#endif
 
 	screenvisible = true;
 
@@ -297,7 +303,9 @@ void I_InitGraphics (void)
 
 void I_ShutdownGraphics (void)
 {
+#ifndef DG_VIDEO_BUFFER
 	Z_Free (I_VideoBuffer);
+#endif
 }
 
 void I_StartFrame (void)
@@ -336,6 +344,12 @@ void I_FinishUpdate (void)
     /* DRAW SCREEN */
     line_in  = (unsigned char *) I_VideoBuffer;
     line_out = (unsigned char *) DG_ScreenBuffer;
+
+    if (line_out == line_in) /* the platform's buffer is both (DG_VIDEO_BUFFER): nothing to copy */
+    {
+        DG_DrawFrame();
+        return;
+    }
 
     y = SCREENHEIGHT;
 

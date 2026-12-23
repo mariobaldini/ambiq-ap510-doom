@@ -70,11 +70,16 @@ AMBIQ_CFLAGS := -DPART_apollo510 -DAM_PACKAGE_BGA -DAM_PART_APOLLO510 -DBAREMETA
 # am_hal_global.c declares its weak newlib stubs as int f(void), which gcc flags against the _exit builtin.
 VENDOR_CFLAGS := $(AMBIQ_CFLAGS) -Wno-builtin-declaration-mismatch
 
-DOOM_CFLAGS := -DCMAP256 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -DDG_STATIC_ZONE -DDG_MEM_WAD -I$(DOOM)
+# DG_VIDEO_BUFFER: Doom draws into the port's buffer in DTCM; DG_FAST_DRAWERS: the column and span drawers keep their
+# source and light table in registers, four pixels at a time (the same pixels); DG_FAST_COLORMAPS: the light tables
+# copied to DTCM; DG_FLAT_CACHE: the latest flats copied to DTCM (dg_ap510.c gives the memory).
+DOOM_CFLAGS := -DCMAP256 -DDOOMGENERIC_RESX=320 -DDOOMGENERIC_RESY=200 -DDG_STATIC_ZONE -DDG_MEM_WAD -I$(DOOM) \
+    -DDG_VIDEO_BUFFER=dg_video_buffer -DDG_FAST_DRAWERS -DDG_FAST_COLORMAPS=8704 -DDG_FLAT_CACHE=DG_FlatCache
 
 PORT_CFLAGS := -Wall -Wextra -Wno-unused-parameter -Isrc -I$(GEN) $(DOOM_CFLAGS) $(AMBIQ_CFLAGS)
 
-LDFLAGS := $(ARCH) -nostartfiles -static -T src/linker.ld --specs=nano.specs --specs=nosys.specs -u _printf_float \
+# The full newlib, not newlib-nano: nano's memcpy and memset go byte by byte.
+LDFLAGS := $(ARCH) -nostartfiles -static -T src/linker.ld --specs=nosys.specs \
     -Wl,--gc-sections,--entry,Reset_Handler,-Map,$(BUILD)/doom.map,--print-memory-usage,--no-warn-rwx-segments
 LDLIBS := -Wl,--start-group $(LIBS) -lm -lc -lgcc -Wl,--end-group
 

@@ -40,8 +40,20 @@ void board_swo_init(void)
 void board_timer_init(void)
 {
     am_hal_stimer_config(AM_HAL_STIMER_CFG_CLEAR | AM_HAL_STIMER_CFG_FREEZE);
-    am_hal_stimer_config(AM_HAL_STIMER_HFRC_6MHZ | AM_HAL_STIMER_CFG_RUN | AM_HAL_STIMER_CFG_THAW);
+    am_hal_stimer_config(AM_HAL_STIMER_HFRC_6MHZ | AM_HAL_STIMER_CFG_RUN | AM_HAL_STIMER_CFG_THAW |
+                         AM_HAL_STIMER_CFG_COMPARE_A_ENABLE);
     last_count = am_hal_stimer_counter_get();
+
+    // Compare A ends board_sleep_until_us().
+    am_hal_stimer_int_clear(AM_HAL_STIMER_INT_COMPAREA);
+    am_hal_stimer_int_enable(AM_HAL_STIMER_INT_COMPAREA);
+    NVIC_ClearPendingIRQ(STIMER_CMPR0_IRQn);
+    NVIC_EnableIRQ(STIMER_CMPR0_IRQn);
+}
+
+void am_stimer_cmpr0_isr(void)
+{
+    am_hal_stimer_int_clear(AM_HAL_STIMER_INT_COMPAREA);
 }
 
 // The 32-bit counter wraps every ~716 s at 6 MHz; Doom polls far more often than that, so one wrap check per read is enough.
@@ -65,6 +77,24 @@ uint64_t board_ticks_us(void)
 uint32_t board_ticks_ms(void)
 {
     return (uint32_t)(ticks() / (STIMER_HZ / 1000u));
+}
+
+// The core stopped (WFI, normal sleep) until end_us: compare A wakes it, and so does any other interrupt, after which
+// it sleeps again. Interrupts stay masked from setting the compare to the WFI, so a compare that comes first is left
+// pending and ends the WFI at once instead of being missed; its handler runs after.
+void board_sleep_until_us(uint64_t end_us)
+{
+    uint64_t now;
+
+    while ((now = board_ticks_us()) < end_us)
+    {
+        uint32_t primask = __get_PRIMASK();
+
+        __disable_irq();
+        am_hal_stimer_compare_delta_set(0, (uint32_t)((end_us - now) * (STIMER_HZ / 1000000u)));
+        am_hal_sysctrl_sleep(AM_HAL_SYSCTRL_SLEEP_NORMAL);
+        __set_PRIMASK(primask);
+    }
 }
 
 void board_delay_ms(uint32_t ms)
