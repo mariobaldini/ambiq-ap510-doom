@@ -16,6 +16,7 @@
 #define TEXT_SCALE 2
 
 static nema_buffer_t fb[FB_COUNT];
+static nema_buffer_t screen_copy;
 static nema_buffer_t palette;
 static nema_buffer_t text_palette;
 static nema_buffer_t text[DISPLAY_TEXT_STRIPS];
@@ -24,6 +25,8 @@ static const int fb_w = PANEL_WIDTH, fb_h = PANEL_HEIGHT;
 static int back;
 static int fb_cleared[FB_COUNT];
 static int transfer_pending;
+static int gpu_pending;
+static int frame_ready;
 
 static nema_buffer_t gpu_alloc(int size)
 {
@@ -61,6 +64,7 @@ void display_init(void)
     {
         fb[i] = gpu_alloc(fb_w * fb_h * 3);
     }
+    screen_copy = gpu_alloc(DISPLAY_SCREEN_W * DISPLAY_SCREEN_H);
     palette = gpu_alloc(256 * 4);
     text_palette = gpu_alloc(256 * 4);
     for (int i = 0; i < DISPLAY_TEXT_STRIPS; i++)
@@ -110,18 +114,67 @@ static void blit_lut(uintptr_t src, int w, int h, uintptr_t pal, int x, int y, i
     nema_blit_quad_fit(x, y, x + dw, y, x + dw, y + dh, x, y + dh);
 }
 
-void display_present(const uint8_t *screen, int text_dirty, display_timing_t *timing)
+// Doom draws in DTCM, which the GPU does not read: a copy into the GPU pool. Word by word, four at a time
+// (newlib-nano's memcpy goes byte by byte); the pool is uncached, so nothing is left to clean.
+static void copy_screen(uint32_t *dst, const uint32_t *src)
+{
+    for (int n = DISPLAY_SCREEN_W * DISPLAY_SCREEN_H / 16; n > 0; n--)
+    {
+        uint32_t a = src[0], b = src[1], c = src[2], d = src[3];
+
+        dst[0] = a;
+        dst[1] = b;
+        dst[2] = c;
+        dst[3] = d;
+        src += 4;
+        dst += 4;
+    }
+}
+
+void display_wait(display_timing_t *timing)
+{
+    uint64_t t0 = board_ticks_us();
+
+    if (gpu_pending)
+    {
+        nema_cl_wait(&cl);
+        gpu_pending = 0;
+    }
+
+    uint64_t t1 = board_ticks_us();
+    if (frame_ready)
+    {
+        if (transfer_pending)
+        {
+            panel_wait_frame();
+        }
+        panel_start_frame(fb[back].base_phys);
+        transfer_pending = 1;
+        frame_ready = 0;
+        back = (back + 1) % FB_COUNT;
+    }
+    uint64_t t2 = board_ticks_us();
+
+    timing->gpu_us = (uint32_t)(t1 - t0);
+    timing->dc_wait_us = (uint32_t)(t2 - t1);
+}
+
+// The GPU draws into fb[back] while the panel still gets the other one; display_wait() waited for the transfer of
+// fb[back] (two frames ago) before starting the last one, so fb[back] is free.
+void display_present(const uint8_t *screen, int text_dirty)
 {
     // 4:3 like the original monitors, and small enough that its corners stay inside the round panel.
     const int game_w = 360, game_h = 270;
     const int game_x = (fb_w - game_w) / 2, game_y = (fb_h - game_h) / 2;
     const int text_w = DISPLAY_TEXT_W * TEXT_SCALE, text_h = DISPLAY_TEXT_H * TEXT_SCALE;
     const int text_x = (fb_w - text_w) / 2;
-    am_hal_cachectrl_range_t range = {.ui32StartAddr = (uint32_t)screen,
-                                      .ui32Size = DISPLAY_SCREEN_W * DISPLAY_SCREEN_H};
-    uint64_t t0 = board_ticks_us();
 
-    am_hal_cachectrl_dcache_clean(&range);
+    if (gpu_pending)
+    {
+        display_timing_t ignored;
+        display_wait(&ignored);
+    }
+    copy_screen(screen_copy.base_virt, (const uint32_t *)screen);
     if (text_dirty)
     {
         for (int i = 0; i < DISPLAY_TEXT_STRIPS; i++)
@@ -129,6 +182,7 @@ void display_present(const uint8_t *screen, int text_dirty, display_timing_t *ti
             nema_buffer_flush(&text[i]);
         }
     }
+    __DSB();
 
     nema_cl_rewind(&cl);
     nema_cl_bind(&cl);
@@ -140,25 +194,13 @@ void display_present(const uint8_t *screen, int text_dirty, display_timing_t *ti
         fb_cleared[back] = 1;
     }
     nema_set_blend_blit(NEMA_BL_SRC | NEMA_BLOP_LUT);
-    blit_lut((uintptr_t)screen, DISPLAY_SCREEN_W, DISPLAY_SCREEN_H, palette.base_phys, game_x, game_y, game_w, game_h);
+    blit_lut(screen_copy.base_phys, DISPLAY_SCREEN_W, DISPLAY_SCREEN_H, palette.base_phys, game_x, game_y, game_w,
+             game_h);
     blit_lut(text[DISPLAY_TEXT_TOP].base_phys, DISPLAY_TEXT_W, DISPLAY_TEXT_H, text_palette.base_phys,
              text_x, game_y - text_h - 4, text_w, text_h);
     blit_lut(text[DISPLAY_TEXT_BOTTOM].base_phys, DISPLAY_TEXT_W, DISPLAY_TEXT_H, text_palette.base_phys,
              text_x, game_y + game_h + 4, text_w, text_h);
     nema_cl_submit(&cl);
-    nema_cl_wait(&cl);
-
-    uint64_t t1 = board_ticks_us();
-    if (transfer_pending)
-    {
-        panel_wait_frame();
-    }
-    uint64_t t2 = board_ticks_us();
-
-    panel_start_frame(fb[back].base_phys);
-    transfer_pending = 1;
-    back = (back + 1) % FB_COUNT;
-
-    timing->gpu_us = (uint32_t)(t1 - t0);
-    timing->dc_wait_us = (uint32_t)(t2 - t1);
+    gpu_pending = 1;
+    frame_ready = 1;
 }

@@ -21,6 +21,10 @@ void display_init(void);
 uint8_t *display_text_strip(int strip);
 void display_set_palette(const uint32_t xrgb[256]);
 void display_set_text_palette(const uint8_t rgb[256 * 3]);
-void display_present(const uint8_t *screen, int text_dirty, display_timing_t *timing);
+// Waits for the GPU to finish the frame it was given last and starts sending that frame to the panel. After it the
+// GPU's inputs (the palette, the text strips) are free to change.
+void display_wait(display_timing_t *timing);
+// Hands Doom's screen to the GPU, which scales it while Doom draws the next one; display_wait() shows it.
+void display_present(const uint8_t *screen, int text_dirty);
 
 #endif

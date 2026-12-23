@@ -66,8 +66,12 @@ Measured: the attract loop holds 35 FPS at about 25 % CPU load; `-timedemo demo1
 
 ## How it works
 
-- Doom renders its 320x200 8-bit screen on the CPU. The GPU scales it to 360x270 through the 256-colour palette into one of
-  two 468x468 RGB888 framebuffers, and the display controller sends that frame over MIPI DSI while Doom renders the next one.
+- Doom renders its 320x200 8-bit screen on the CPU, into DTCM. Each frame is copied into the GPU pool; the GPU scales the
+  copy to 360x270 through the 256-colour palette into one of two 468x468 RGB888 framebuffers while Doom renders the next
+  frame, and the display controller sends it over MIPI DSI at the start of the frame after.
+- The column and span drawers keep their texture and light table in registers and draw four pixels per loop (the same
+  pixels); the light tables and the 16 most recent flats are copied to DTCM. Between tics the core sleeps (WFI), woken by
+  the system timer.
 - `tools/wadprep.py` turns `doom1.wad` into `build/wad.bin`: sound and music data dropped, lumps 4-byte aligned, plus a CRC32
   header the firmware checks at boot. The WAD stays in MRAM and Doom reads lumps from there in place; the MPU makes it
   read-only.
